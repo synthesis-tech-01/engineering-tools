@@ -235,7 +235,6 @@
                 return;
             }
             const command = document.getElementById('commandInput').value + "\r\n"; // 改行コード付与
-            alert(command + "押した");
             try {
                 await writer.write(new TextEncoder().encode(command));
             } catch (err) {
@@ -245,7 +244,6 @@
 
         // 実行ボタン
         document.getElementById('execBtn').addEventListener('click', async () => {
-            alert("実行ボタンを押した");
             const isAuto = document.getElementById('autoMeasure').checked;
             
             if (isAuto) {
