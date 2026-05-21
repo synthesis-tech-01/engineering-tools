@@ -361,6 +361,23 @@
             link.click();
             document.body.removeChild(link);
         });
+
+
+        // ページ巻末の印刷やメール問い合わせなど　ここは他のhtmlページと共通
+        function sendContactEmailIMPULSE() {
+            
+            const subject = encodeURIComponent("Inquiry regarding Serial Communication / シリアル通信 測定システムの相談");
+            
+            // 3. メール本文の構築 (英語の後に日本語)
+            let bodyText = `Inquiry regarding the following Serial Communication:\n`;
+            bodyText += `シリアル通信について、以下の通り相談いたします。\n\n`;
+            bodyText += `Please provide a detailed analysis and review of these parameters.\n`;
+            bodyText += `上記内容について、詳細な解析・検討をお願いいたします。\n\n`;
+            bodyText += `Synthesis Technologies`;
+        
+            const mailtoUrl = `mailto:synthesis.nd1@gmail.com?subject=${subject}&body=${encodeURIComponent(bodyText)}`;
+            window.open(mailtoUrl, '_blank');
+        }
     </script>
 </body>
 </html>
