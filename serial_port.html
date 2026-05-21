@@ -1,9 +1,18 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
+     <!-- Google tag (gtag.js) -->
+     <script async src="https://googletagmanager.com/gtag/js?id=G-E4B6H1NV9J"></script>
+    　<script>
+     　 window.dataLayer = window.dataLayer || [];
+      　function gtag(){dataLayer.push(arguments);}
+      　gtag('js', new Date());
+      　gtag('config', 'G-E4B6H1NV9J');
+   　 </script>
+    
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Webシリアル通信 測定システム</title>
+    <title>Serial Communication / シリアル通信 測定システム</title>
     <link rel="stylesheet" href="style.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
@@ -25,67 +34,84 @@
     </style>
 </head>
 <body>
-　　
-    <h2>Webシリアル通信 測定システム</h2>
+    <a href="index.html" class="btn btn-back">← Back to TOP</a>
+    <!--印刷エリアはここから  -->
+    <div id="pdf-area">
+    <h2>Serial Communication / シリアル通信 測定システム</h2>
 
     <div class="control-panel">
-    <a href="index.html" class="btn btn-back">← Back to TOP</a>    
-        <h2>通信設定</h2>
+        <h2>Communication Setting / 通信設定</h2>
         <div class="input-group">
-            <button id="connectBtn">シリアルポート接続</button>
-            <span id="status">未接続</span>
+            <button id="connectBtn" style="margin-bottom:10px">Serial Port Connection /シリアルポート接続</button>
+            <div id="status" style="background-color: black; color: #00ff00; text-align: left; padding-left: 10px;">Not Connected / 未接続</div>
         </div>
+
         <div class="input-group">
-            <label>送信コマンド:</label>
-            <input type="text" id="commandInput" value="*IDN?">
-        </div>
-        <div class="input-group">
-            <label>物理量換算係数:</label>
-            <input type="number" id="coefficient" value="1.0" step="0.01">
-            <span style="font-size: 0.9em; color: #666;">(換算値 ＝ 受信データ × 係数)</span>
+            <div style="display: flex; align-items: center; gap: 10px; margin-top: 15px; margin-bottom: 15px;">
+                <span style="font-weight: bold;">Send Command / 送信コマンド:</span>
+                <input type="text" id="command-input" value="*IDN?" style="padding: 5px; width: 150px;">
+            </div>
         </div>
     </div>
 
-    <div class="control-panel">
-        <h2>測定コントロール</h2>
-        <div class="input-group">
-            <label><input type="checkbox" id="autoMeasure"> 周期測定を有効にする</label>
+
+    <div style="width: 100%; max-width: none; background: #fff; padding: 20px; box-sizing: border-box;">
+        <h2 style="color: #0066cc; margin-top: 0; margin-bottom: 20px;">Measurement Control / 測定コントロール</h2>
+        
+        <!-- 1段目：実行・停止ボタン -->
+        <div style="display: flex; align-items: center; justify-content: flex-start; gap: 10px; margin-bottom: 20px;">
+            <button id="execBtn">Run / 実行</button>
+            <button id="stopBtn" class="danger-btn" disabled>Stop / 停止</button>
         </div>
-        <div class="input-group">
-            <label>周期 (ミリ秒):</label>
-            <input type="number" id="intervalMs" value="1000" min="100">
+        
+        <!-- 2段目：周期測定（四角と青文字が絶対に離れない） -->
+        <div style="display: flex; align-items: center; justify-content: flex-start; gap: 6px; margin-bottom: 20px; width: max-content;">
+            <input type="checkbox" id="autoMeasure" style="margin: 0; cursor: pointer;">
+            <span style="font-size: 16px; white-space: nowrap; color: #0066cc; font-weight: bold; cursor: pointer;" onclick="document.getElementById('autoMeasure').click()">Period Measurement / 周期測定を有効にする</span>
         </div>
-        <div class="input-group">
-            <button id="execBtn">実行</button>
-            <button id="stopBtn" class="danger-btn" disabled>停止</button>
+    
+        <!-- 3段目：周期入力欄（文字のすぐ右に1000の箱が並ぶ） -->
+        <div style="display: flex !important; align-items: center !important; justify-content: flex-start !important; gap: 10px !important; width: max-content !important;">
+            <span style="font-size: 16px !important; white-space: nowrap !important; font-weight: bold !important; color: #333 !important; display: inline-block !important; position: static !important; margin: 0 !important; padding: 0 !important;">Interval [ms] / 周期 [ミリ秒]:</span>
+            <input type="number" id="intervalMs" value="2000" min="100" style="position: static !important; margin: 0 0 0 5px !important; padding: 5px !important; width: 80px !important; display: inline-block !important; float: none !important;">
         </div>
     </div>
 
+<div class="data-section" style="margin-top: 25px !important; clear: both !important;">
+    <h2 style="color: #0066cc; margin-top: 0;">Table</h2>
+    <button id="csvBtn" style="margin-bottom: 10px;">CSV Export</button>
+    <span style="white-space: nowrap !important; font-weight: bold; color: #333; font-size: 14px;">Number of characters to remove from the left / 左から除去する文字数</span>
+    <input type="number" id="skipinput" value="1" min="0">
+    <div style="max-height: 200px; overflow-y: auto;">
+        <table>
+            <thead>
+                <tr>
+                    <th>Time</th>
+                    <th>Send Command</th>
+                    <th>Raw Data</th>
+                    <th>Numerical Data</th>
+                </tr>
+            </thead>
+            <tbody id="dataTable">
+            </tbody>
+        </table>
+    </div>
+</div>
+
+    
     <div class="data-section">
-        <h2>グラフ表示</h2>
+        <h2>Graph</h2>
         <div class="chart-container">
             <canvas id="myChart"></canvas>
         </div>
     </div>
-
-    <div class="data-section">
-        <h2>測定データ一覧</h2>
-        <button id="csvBtn" style="margin-bottom: 10px;">CSV出力</button>
-        <div style="max-height: 200px; overflow-y: auto;">
-            <table>
-                <thead>
-                    <tr>
-                        <th>時間</th>
-                        <th>送信コマンド</th>
-                        <th>生データ</th>
-                        <th>換算値</th>
-                    </tr>
-                </thead>
-                <tbody id="dataTable">
-                </tbody>
-            </table>
-        </div>
-    </div>
+</div>
+    <!--印刷ボタン  -->
+    <button class="btn btn-pdf btn-wide-action" onclick="window.print();">PDF Report Export</button>
+    <!--問い合わせメール起動  -->
+    <button class="btn btn-main btn-wide-action" style="margin-top: 10px; background: #28a745;" onclick="sendContactEmailIMPULSE()">
+            Inquiry for Detailed Analysis (Open Email)/詳細な検討をお問い合わせ（メール起動）
+    </button>
 
     <script>
         let port;
@@ -103,7 +129,7 @@
             data: {
                 labels: [],
                 datasets: [{
-                    label: '換算値',
+                    label: 'Measured Value',
                     borderColor: '#007bff',
                     backgroundColor: 'rgba(0, 123, 255, 0.1)',
                     borderWidth: 2,
@@ -114,15 +140,12 @@
             },
             options: {
                 responsive: true,
-                maintainAspectRatio: false,
-                scales: {
-                    x: { title: { display: true, text: '時間' } },
-                    y: { title: { display: true, text: '物理量' } }
-                }
-            }
+                maintainAspectRatio: false
+            }    
         });
 
         // 接続処理
+// 接続処理（自動で初期コマンドを送信）
         document.getElementById('connectBtn').addEventListener('click', async () => {
             try {
                 port = await navigator.serial.requestPort();
@@ -130,15 +153,31 @@
                 
                 writer = port.writable.getWriter();
                 
-                document.getElementById('status').innerText = "接続中...";
-                document.getElementById('connectBtn').innerText = "接続済み";
+                // ボタンの見た目を更新
+                document.getElementById('connectBtn').innerText = "Connected";
                 document.getElementById('connectBtn').disabled = true;
+                
+                // 💡 ステータスを「確認中」にしておく
+                document.getElementById('status').innerText = "Connecting... (Checking Device ID)";
 
+                // 読み込みループを開始（これでデータを受け取る準備ができる）
                 keepReading = true;
                 readLoop();
 
+                // 💡 接続直後に自動で *IDN? を送信する
+                // （一瞬だけ待ってから送るとシリアル通信が安定します）
+                setTimeout(async () => {
+                    try {
+                        const initCommand = "*IDN?\r\n";
+                        await writer.write(new TextEncoder().encode(initCommand));
+                        console.log("Sent initial command: *IDN?");
+                    } catch (e) {
+                        console.error("Failed to send initial command", e);
+                    }
+                }, 500);
+
             } catch (err) {
-                alert('エラー: ポートの接続に失敗しました。');
+                alert('Error: Port Connection Failed.');
                 console.error(err);
             }
         });
@@ -170,25 +209,39 @@
             }
         }
 
-        // 受信データの処理（文字・数字の判定対応版）
+// 受信データの処理
         function processData(rawData) {
-            console.log("受信データ:", rawData); // デバッグ用：コンソールに出力
+            console.log("received :", rawData); // デバッグ用
 
-            const coeffElement = document.getElementById('coefficient');
-            const coeff = coeffElement ? parseFloat(coeffElement.value) : 1.0;
+            // 💡 【ここを追加！】もしステータスが「確認中」だったら、届いたデータをそのままステータスに表示して処理を抜ける
+            const currentStatus = document.getElementById('status').innerText;
+            if (currentStatus.includes("Checking Device ID")) {
+                document.getElementById('status').innerText = "Connected: " + rawData;
+                return; // *IDN? の返事はグラフやテーブルには入れずにここで終了する
+            }
+
+            const n = Number(document.getElementById('skipinput').value);
+            // （以下、先ほどのグラフ修正コードがそのまま続きます...）
+
+            if (isNaN(n) || n < 0) {
+                alert('Please enter an integer greater than or equal to 0.');
+                return;
+            }
             
-            // 数値への変換を試みる
-            const parsedData = parseFloat(rawData);
-            
+            // 最初は生データがそのまま数値になるか試みる
+            let parsedData = parseFloat(rawData);
             let convertedValue;
-            let isNumeric = !isNaN(parsedData); // 数値かどうかの判定
+            let isNumeric = !isNaN(parsedData);
 
             if (isNumeric) {
-                // 【数字の場合】係数を掛け算して小数点4桁に
-                convertedValue = (parsedData * coeff).toFixed(4);
+                // 【最初から数字の場合】小数点4桁に固定
+                convertedValue = (parsedData * 1).toFixed(4);
             } else {
-                // 【文字の場合】機器IDなど、数値にできないものは文字列をそのまま使う
-                convertedValue = rawData; 
+                // 【文字の場合】左から文字を除去して数値化を試みる
+                convertedValue = extractNumber(rawData, n); 
+                // 除去した結果がちゃんとした数値（NaNではない）か再判定
+                parsedData = parseFloat(convertedValue);
+                isNumeric = !isNaN(parsedData);
             }
 
             const now = new Date();
@@ -197,7 +250,7 @@
             // ログの追加
             const logEntry = {
                 time: timeString,
-                command: document.getElementById('commandInput').value,
+                command: document.getElementById('command-input').value,
                 raw: rawData,
                 converted: convertedValue
             };
@@ -213,28 +266,36 @@
                 newRow.insertCell(3).innerText = logEntry.converted;
             }
 
-            // グラフを更新（数字として有効な場合のみ実行）
+            // グラフを更新（数値として有効、または文字から数値を抽出できた場合）
             if (isNumeric) {
                 chart.data.labels.push(logEntry.time);
-                chart.data.datasets[0].data.push(parsedData * coeff);
+                // 存在しないcoeffを削除し、抽出済みの数値(parsedData)をプッシュ
+                chart.data.datasets[0].data.push(parsedData);
                 
                 // データを最新の50件に絞る（重くなるのを防ぐため）
                 if (chart.data.labels.length > 50) {
                     chart.data.labels.shift();
                     chart.data.datasets[0].data.shift();
                 }
-                chart.update();
+                chart.update(); // グラフを再描画
             }
         }
 
+
+
+        
+        function extractNumber(str,n){
+            return Number(str.slice(n));
+        }  
+        
         // コマンド送信関数
         async function sendCommand() {
             if (!writer) {
-                alert("ポートが接続されていません。");
+                alert("Port is not connected.");
                 stopMeasurement();
                 return;
             }
-            const command = document.getElementById('commandInput').value + "\r\n"; // 改行コード付与
+            const command = document.getElementById('command-input').value + "\r\n"; // 改行コード付与
             try {
                 await writer.write(new TextEncoder().encode(command));
             } catch (err) {
@@ -245,7 +306,7 @@
         // 実行ボタン
         document.getElementById('execBtn').addEventListener('click', async () => {
             const isAuto = document.getElementById('autoMeasure').checked;
-            
+            //document.getElementById('status').innerText = "sending command " + document.getElementById('commandInput').value;
             if (isAuto) {
                 // 周期測定の場合
                 document.getElementById('execBtn').disabled = true;
@@ -254,6 +315,7 @@
 
                 const intervalMs = parseInt(document.getElementById('intervalMs').value);
                 intervalId = setInterval(sendCommand, intervalMs);
+                
             } else {
                 // 単発測定の場合
                 await sendCommand();
@@ -270,17 +332,20 @@
             document.getElementById('execBtn').disabled = false;
             document.getElementById('stopBtn').disabled = true;
             document.getElementById('autoMeasure').disabled = false;
+            document.getElementById('status').innerText = "Stop";
         }
 
         // CSV出力ボタン
         document.getElementById('csvBtn').addEventListener('click', () => {
+            document.getElementById('status').innerText = "CSV Export";
+            
             if (dataLog.length === 0) {
-                alert("データがありません。");
+                alert("No data available.");
                 return;
             }
 
             // CSVのヘッダー
-            let csvContent = "data:text/csv;charset=utf-8,時間,送信コマンド,生データ,換算値\n";
+            let csvContent = "data:text/csv;charset=utf-8,time,send command,raw data,numerical data\n";
             
             // データを追加
             dataLog.forEach(row => {
