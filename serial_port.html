@@ -9,6 +9,9 @@
       　gtag('js', new Date());
       　gtag('config', 'G-E4B6H1NV9J');
    　 </script>
+
+    <!-- HTMLのhead内に追加する、魔法の1行 -->
+    <script src="https://unpkg.com/webserial-polyfill/dist/serial.js"></script>
     
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -245,7 +248,10 @@
             }
 
             const now = new Date();
-            const timeString = now.toLocaleTimeString();
+            //const timeString = now.toLocaleTimeString();
+            //const now = new Date();
+            const pad = (num) => num.toString().padStart(2, '0');
+            const timeString = `${now.getFullYear()}/${pad(now.getMonth()+1)}/${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
 
             // ログの追加
             const logEntry = {
