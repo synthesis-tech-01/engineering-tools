@@ -89,6 +89,7 @@
         <table>
             <thead>
                 <tr>
+                    <th>No.</th> 　　<!-- ★ここを追加 -->
                     <th>Time</th>
                     <th>Send Command</th>
                     <th>Raw Data</th>
@@ -255,6 +256,7 @@
 
             // ログの追加
             const logEntry = {
+                no: dataLog.length + 1, // ★ここを追加（1から始まる連番）
                 time: timeString,
                 command: document.getElementById('command-input').value,
                 raw: rawData,
@@ -266,10 +268,11 @@
             const tableBody = document.getElementById('dataTable');
             if (tableBody) {
                 const newRow = tableBody.insertRow(0); // 新しいデータを上に
-                newRow.insertCell(0).innerText = logEntry.time;
-                newRow.insertCell(1).innerText = logEntry.command;
-                newRow.insertCell(2).innerText = logEntry.raw;
-                newRow.insertCell(3).innerText = logEntry.converted;
+                newRow.insertCell(0).innerText = logEntry.no;        // ★ここを追加（1列目に連番）
+                newRow.insertCell(1).innerText = logEntry.time;
+                newRow.insertCell(2).innerText = logEntry.command;
+                newRow.insertCell(3).innerText = logEntry.raw;
+                newRow.insertCell(4).innerText = logEntry.converted;
             }
 
             // グラフを更新（数値として有効、または文字から数値を抽出できた場合）
@@ -311,6 +314,11 @@
 
         // 実行ボタン
         document.getElementById('execBtn').addEventListener('click', async () => {
+            const commandInput = document.getElementById('command-input').value.trim();
+            if (commandInput === "") {
+                alert("No command entered. / 送信コマンドがありません。コマンドを入力してください。");
+                return; // コマンドが空ならここで処理を終了（送信しない）
+            }
             const isAuto = document.getElementById('autoMeasure').checked;
             //document.getElementById('status').innerText = "sending command " + document.getElementById('commandInput').value;
             if (isAuto) {
@@ -351,11 +359,11 @@
             }
 
             // CSVのヘッダー
-            let csvContent = "data:text/csv;charset=utf-8,time,send command,raw data,numerical data\n";
+            let csvContent = "data:text/csv;charset=utf-8,no,time,send command,raw data,numerical data\n";
             
             // データを追加
             dataLog.forEach(row => {
-                csvContent += `${row.time},${row.command},${row.raw},${row.converted}\n`;
+                csvContent += `${row.no},${row.time},${row.command},${row.raw},${row.converted}\n`;
             });
 
             // ダウンロードリンクを作成
