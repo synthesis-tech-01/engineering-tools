@@ -59,7 +59,7 @@
 
 
     <div style="width: 100%; max-width: none; background: #fff; padding: 20px; box-sizing: border-box;">
-        <h2 style="color: #0066cc; margin-top: 0; margin-bottom: 20px;">Measurement Control / 測定コントロール</h2>
+        <h2 style="margin-top: 0; margin-bottom: 20px;">Measurement Control / 測定コントロール</h2>
         
         <!-- 1段目：実行・停止ボタン -->
         <div style="display: flex; align-items: center; justify-content: flex-start; gap: 10px; margin-bottom: 20px;">
@@ -81,9 +81,9 @@
     </div>
 
 <div class="data-section" style="margin-top: 25px !important; clear: both !important;">
-    <h2 style="color: #0066cc; margin-top: 0;">Table</h2>
+    <h2 style="margin-top: 0;">Table / 表</h2>
     <button id="csvBtn" style="margin-bottom: 10px;">CSV Export</button>
-    <span style="white-space: nowrap !important; font-weight: bold; color: #333; font-size: 14px;">Number of characters to remove from the left / 左から除去する文字数</span>
+    <span style="white-space: nowrap !important; font-weight: bold; color: #333; font-size: 16px;">Number of characters to remove from the left / 左から除去する文字数</span>
     <input type="number" id="skipinput" value="1" min="0">
     <div style="max-height: 200px; overflow-y: auto;">
         <table>
@@ -104,7 +104,7 @@
 
     
     <div class="data-section">
-        <h2>Graph</h2>
+        <h2>Graph / グラフ</h2>
         <div class="chart-container">
             <canvas id="myChart"></canvas>
         </div>
@@ -148,8 +148,8 @@
             }    
         });
 
-        // 接続処理
-// 接続処理（自動で初期コマンドを送信）
+        
+        // 接続処理（自動で初期コマンドを送信）
         document.getElementById('connectBtn').addEventListener('click', async () => {
             try {
                 port = await navigator.serial.requestPort();
@@ -213,7 +213,7 @@
             }
         }
 
-// 受信データの処理
+        // 受信データの処理
         function processData(rawData) {
             console.log("received :", rawData); // デバッグ用
 
@@ -292,7 +292,7 @@
 
 
 
-        
+        //受信データから始めの除去する文字数を処理する
         function extractNumber(str,n){
             return Number(str.slice(n));
         }  
