@@ -275,6 +275,9 @@
                 newRow.insertCell(4).innerText = logEntry.converted;
             }
 
+            //都度、測定できた事をStutasに表示させる
+            document.getElementById('status').innerText = JSON.stringify(logEntry, null, 2);
+            
             // グラフを更新（数値として有効、または文字から数値を抽出できた場合）
             if (isNumeric) {
                 chart.data.labels.push(logEntry.time);
