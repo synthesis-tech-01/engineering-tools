@@ -153,8 +153,7 @@
             <div class="controls">
              <h3 style="margin: 0;">Waveform Analysis</h3>
             </div>    
-            <span id="status-display" style="font-weight: bold; color: green;">
-                </span>
+            <span id="status-display" style="font-weight: bold; color: green;"></span>
         </div>
         <div id="plot-main"></div> 
     　　<!--FFTグラフ  -->
@@ -547,15 +546,12 @@ def _is_float(self, val):
 def analyze_waveform(v_raw_v, dt_sec, dt_us, fs_mhz, mode):
     t_us, idx_start = _compute_time_axis(v_raw_v, dt_us)
     fit = _fit_waveform(v_raw_v, t_us, idx_start)
-    #window.console.log("check")
+    
     filt = _apply_fft_filter(
         v_raw_v,
         fit["v_fit"],
         dt_sec
     )
-    #window.console.log("check2")
-    #dv = np.diff(filt["v_filtered"])
-    #idx_dv = np.argmax(dv)
 
     metrics = _extract_metrics(
         filt["v_filtered"],
@@ -565,7 +561,7 @@ def analyze_waveform(v_raw_v, dt_sec, dt_us, fs_mhz, mode):
         mode,
         fit["baseline"]
     )
-    #window.console.log("check3")
+
     return {
         **fit,
         **filt,
@@ -710,8 +706,9 @@ def _fit_waveform(v_raw_v, t_us, idx_start):
 
     v_fit = np.zeros_like(v_raw_v)
     v_fit[mask] = v_model(fit_t, *popt) * polarity + baseline
-    residual = v_raw_v_zeroed - v_fit
-
+    #residual = v_raw_v_zeroed - v_fit
+    residual = v_raw_v - v_fit
+    
     end_time = time.perf_counter()
     elapsed_time = end_time - start_time
     window.console.log(f"Fit elapsed time: {elapsed_time:.4f} sec")
@@ -762,9 +759,11 @@ def _extract_metrics(v_filtered, t_us, idx_start, dt_us, mode, baseline):
     v_90  = v_100 * 0.9 + baseline2
     v_50  = v_100 * 0.5 + baseline2
     v_30  = v_100 * 0.3 + baseline2
+    #v_00  = 0
     window.console.log("v_100=",float(v_100),"baseline2=",float(baseline2),"v_30=",float(v_30),"v_90=",float(v_90),"v_50=",float(v_50),"polarity=",int(polarity),"v_filtered[idx_start - 10]=",float(v_filtered[idx_start - 20]))
     
     # 時間位置検出は abs 使用
+    #idx_00 = np.interp(0, v_filtered[:pk_idx], np.arange(pk_idx))
     idx_30 = np.interp(abs(v_30), abs_v[:pk_idx], np.arange(pk_idx))
     idx_90 = np.interp(abs(v_90), abs_v[:pk_idx], np.arange(pk_idx))
 
@@ -784,8 +783,9 @@ def _extract_metrics(v_filtered, t_us, idx_start, dt_us, mode, baseline):
     t1 = ((idx_90 - idx_30) * dt_us) / 0.6
     t0 = t_30 - 0.3 * t1
     t2 = t_50 - t0
-    t00 = idx_start * dt_us
-
+    #t00 = idx_00 * dt_us
+    #window.console.log("t00=",float(t00),"idx_00=",int(idx_00),"abs_v[0]=",float(abs_v[0]))
+    
     return {
         "v_pk": v_pk,  
         "t_peak": t_us[pk_idx],
@@ -796,7 +796,7 @@ def _extract_metrics(v_filtered, t_us, idx_start, dt_us, mode, baseline):
         "t1": t1,
         "t2": t2,
         "t0": t0,
-        "t00": t00,
+        #"t00": t00,
         "t_30": t_30,
         "t_50": t_50,
         "t_90": t_90,
@@ -1159,11 +1159,26 @@ def build_status_text2(mode, result, popt):
 @when("change", "#file-upload")
 async def handle_file(event):
     global data, result, mode
+    
+    # 1. イベントからファイルリストを取得
     files = event.target.files
-    if not files:
+    
+    # 2. files自体が存在しない、またはファイル数が0件の場合は安全に終了
+    if (not files) or (hasattr(files, "length") and files.length == 0):
+        file_info_el.innerText = "File: No file selected"
+        update_status("Ready")
         return
 
+    # 3. 1番目のファイルを取り出す
     f = files.item(0)
+    
+    # 4. 取り出したファイルが空（None）の場合も安全に終了
+    if f is None:
+        file_info_el.innerText = "File: No file selected"
+        update_status("Ready")
+        return
+
+    # --- ここから下は、ファイル 'f' が確実に存在する場合の処理 ---
     file_info_el.innerText = f"File: {f.name}"
     update_status("Analyzing...", animated=True)
 
