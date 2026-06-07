@@ -132,6 +132,8 @@
             <select name="waveform" id="waveform" style="padding: 5px; height: 38px;">
                 <option value="LI">LI</option>
                 <option value="SI">SI</option>
+                <option value="DC+LI">DC+LI</option>
+                <option value="DC+SI">DC+SI</option>
                 <!-- <option value="Superimporsed LI">SuperImporseLI</option> -->
             </select>
             <!--ファイルダイアログ  -->
@@ -175,9 +177,10 @@
 </py-config>
 
 <script type="py">
-#ライブラリ宣言
+#ライブラリ宣言  
 import numpy as np
 from scipy.optimize import curve_fit
+from scipy.optimize import OptimizeWarning
 from numpy.fft import fft, fftfreq, ifft
 from pyscript import window, document, when
 from collections import Counter    
@@ -185,7 +188,7 @@ import io
 import json
 import warnings
 import time
-from scipy.optimize import OptimizeWarning
+
 
 print("PYTHON STARTED")
 
@@ -214,10 +217,15 @@ def run_li(data):
 def run_si(data):
     return "SI result"
     
-#重畳の時
-@register_mode("SuperImporseLI")
+#重畳LI
+@register_mode("DC+LI")
 def run_super_imporse_li(data):
-    return "Super result"    
+    return "DC+LI result"
+
+#重畳SI
+@register_mode("DC+SI")
+def run_super_imporse_li(data):
+    return "DC+SI result" 
 
 #黒背景に緑文字の状況表示欄    
 status_el = document.getElementById("status")
@@ -232,6 +240,7 @@ def on_python_ready():
     document.getElementById("control-panel").style.display = "flex"
     
 def update_status(text, animated=False):
+    #window.console.log("受け取ったテキスト:", text)
     status_el.innerText = text
     if animated: status_el.classList.add("dot-ani")
     else: status_el.classList.remove("dot-ani")
@@ -262,9 +271,11 @@ async def parse_waveform_file(f, meta):
 
     if fmt == "yokogawa":
         result = _parse_yokogawa(lines)
+    elif fmt == "picoscope":
+        result = _parse_picoscope(lines)
     else:
         result = await _parse_generic(lines, meta)
-
+    window.console.log("Format Source =",fmt)
     return _finalize(result)
 
 #CSV/txtファイルなどを読む    
@@ -296,7 +307,14 @@ def _detect_format(lines):
 
     if all(v is not None for v in [s_rate, h_res, h_off]):
         return "yokogawa"
-#横河DLシリーズ以外はgenericとする　後述するがさらに分岐していく
+    # picoscope判定：ヘッダ行に「(us)」があるなどで判別できる
+    for line in lines[:10]:
+        if ("(us)" in line and "(V)" in line) or \
+           ("(ns)" in line and "(V)" in line) or \
+           ("(ms)" in line and "(V)" in line):
+            return "picoscope"
+    
+    #横河DLシリーズ以外はgenericとする　後述するがさらに分岐していく
     return "generic"
 
 #横河DLシリーズのファイル形式に従い t,v,dt値を得る    
@@ -326,7 +344,90 @@ def _parse_yokogawa(lines):
 
     return {"time": t, "voltage": v, "dt": dt}
 
-#横河以外と選別したファイルをさらに読み解く(岩通、テクトロ、Hias)
+
+#picoscopeのcsvファイル形式も対応させる
+def _parse_picoscope(lines):
+
+    rows = []
+    data_section_started = False
+    
+    # 時間単位の倍率を保持する変数（デフォルトは1.0 = 秒）
+    time_scale = 1.0  
+
+    for line in lines:
+        line_strip = line.strip()
+
+        # 空行はスキップ
+        if line_strip == "":
+            continue
+        
+        # ─── 【修正：ここが正しい進行順】 ───
+        # ① まだデータが始まっていないなら、まず文字（ヘッダー）の処理を先に行う
+        if not data_section_started:
+            if "(V)" in line_strip:
+                if "(ns)" in line_strip:
+                    time_scale = 1e-9
+                elif "(us)" in line_strip or "(µs)" in line_strip:
+                    time_scale = 1e-6
+                elif "(ms)" in line_strip:
+                    time_scale = 1e-3
+                elif "(s)" in line_strip:
+                    time_scale = 1.0
+                continue
+            
+            # 最初の1文字が数字（0-9）でもマイナス（-）でもなければ、確実にヘッダー文字なのでスキップ
+            # これにより、ヘッダーに紛れ込んだ数字によるフライング誤判定を完璧に防ぐ
+            if not (line_strip[0].isdigit() or line_strip[0] == '-'):
+                continue
+
+        # ② ヘッダーを完全に通り抜けた「真の数値行」だけを綺麗に切り分ける
+        parts = line_strip.replace(',', ' ').replace('\t', ' ').replace('"', ' ').split()
+        nums = []
+        for p in parts:
+            try:
+                nums.append(float(p))
+            except ValueError:
+                nums = []
+                break
+        
+        if nums:
+            data_section_started = True
+            rows.append(nums)
+        else:
+            # データ開始後に数値化できない行（末尾の統計など）が来たら完全終了
+            if data_section_started:
+                break
+    
+    if not rows:
+        raise ValueError("picoscopeデータが見つかりません。")
+
+    # 列数判断（時間軸と電圧）
+    col_counts = [len(r) for r in rows]
+    most_common_cols = Counter(col_counts).most_common(1)[0][0]
+
+    if most_common_cols >= 2:
+        # 抽出時に time_scale を掛けて、すべて「秒」単位のリストにする
+        t = np.array([r[0] * time_scale for r in rows if len(r) >= 2])
+        v = np.array([r[1] for r in rows if len(r) >= 2])
+        window.console.log("t[0]=",float(t[0]),"v[0]=",float(v[0]))
+        if len(t) > 1:
+            dt = (t[-1] - t[0]) / (len(t) - 1)
+        else:
+            dt = 0.0
+        window.console.log("dt=",float(dt))
+    else:
+        raise ValueError("picoscope形式のデータ列数が不正です。")
+
+    window.console.log("parse finished")
+    return {
+        "time": t,        # 常に「秒」単位のリスト
+        "voltage": v,
+        "dt": dt          # 常に「秒」単位の数値
+    }
+
+
+    
+#横河,Picoscope以外と選別したファイルをさらに読み解く(岩通、テクトロ、Hias)
 async def _parse_generic(lines, meta):
     rows = []
 
@@ -544,7 +645,7 @@ def _is_float(self, val):
 
 #フィッティングデータ解析　これはLI　今後SIも展開する
 def analyze_waveform(v_raw_v, dt_sec, dt_us, fs_mhz, mode):
-    t_us, idx_start = _compute_time_axis(v_raw_v, dt_us)
+    t_us, idx_start = _compute_time_axis(v_raw_v, dt_us, mode)
     fit = _fit_waveform(v_raw_v, t_us, idx_start)
     
     filt = _apply_fft_filter(
@@ -572,20 +673,18 @@ def analyze_waveform(v_raw_v, dt_sec, dt_us, fs_mhz, mode):
         "v_raw": v_raw_v
     }
     
-#急峻な箇所を見つけてIndexを0に　時間軸をデータ配列へ　マイクロ秒に
-def _compute_time_axis(v_raw_v, dt_us, threshold=0.05):
-    import numpy as np
-    
-    abs_v = np.abs(v_raw_v)
-    v_max = np.max(abs_v)
+#急峻な箇所を見つけてIndexを0に　時間軸をデータ配列へ　マイクロ秒に　ここはLI SI Superimposeと何であろうと問題ないはず
+def _compute_time_axis(v_raw_v, dt_us, mode):
+
+    abs_v = np.abs(v_raw_v) #絶対値
+    v_max = np.max(abs_v)   #最大値
     
     if v_max == 0:
         idx_start = 0
     else:
-        # 1. まず全体のなかで「最初に出現するピーク値（最大値）」のインデックスを探す
-        idx_peak = np.argmax(abs_v)
+        idx_peak = np.argmax(abs_v) #最大値の時間軸は　index
     
-        # 2. スタートからピーク値までのデータに限定する
+        #最大変化地点はこれが立ち上がりと予想　少しずれる場合はフィットが駄目
         # ※ np.diffの仕様上、ピーク直後の変化も見たい場合は「idx_peak + 1」まで含めると安全です
         abs_v_to_peak = abs_v[: idx_peak + 1]
     
@@ -601,16 +700,14 @@ def _compute_time_axis(v_raw_v, dt_us, threshold=0.05):
         if idx_start < 0:
             idx_start = 0
     
-    ##トリガ点をtus(0)にしてマイクロ秒換算
+    ##トリガ点をtus(0)にしてサンプリングレートを掛けて秒換算
     t_us = (np.arange(len(v_raw_v)) - idx_start) * dt_us
     ##時間配列とトリガ点インデックスを戻り値に
     return t_us, idx_start
 
 #フィッティングデータ解析    
 def _fit_waveform(v_raw_v, t_us, idx_start):
-    import warnings
-    from scipy.optimize import OptimizeWarning
-    
+
     # baseline correction
     start_time = time.perf_counter()
     
@@ -619,7 +716,7 @@ def _fit_waveform(v_raw_v, t_us, idx_start):
         [1e9, 100, 1e9, 100, 100] # 上限
     )
 
-    t0 = t_us[0]
+    t0 = t_us[0] #これがidx_start地点　つまり仮想トリガ点
     
     # t0をbounds内にクランプ
     lower_t0, upper_t0 = bounds[0][4], bounds[1][4]
@@ -628,7 +725,7 @@ def _fit_waveform(v_raw_v, t_us, idx_start):
     elif t0 > upper_t0:
         t0 = upper_t0
 
-    #pre_mask = t_us < t0
+    #pre_mask = t_us < t0 重畳場合　これがDC印加分となる
     if np.any(v_raw_v[:idx_start]):
         baseline = np.mean(v_raw_v[:idx_start])
     else:
@@ -636,7 +733,7 @@ def _fit_waveform(v_raw_v, t_us, idx_start):
 
     v_raw_v_zeroed = v_raw_v - baseline
 
-    abs_v = np.abs(v_raw_v_zeroed)
+    abs_v = v_raw_v_zeroed  #np.abs(v_raw_v_zeroed) #重畳時-/+なら正数 +/+も正数 -/-なら-なので有効 +/-もOK　つまり問題なし  
 
     t_max_idx = np.argmax(abs_v)
     polarity = 1.0 if v_raw_v_zeroed[t_max_idx] >= 0 else -1.0
@@ -712,6 +809,7 @@ def _fit_waveform(v_raw_v, t_us, idx_start):
     end_time = time.perf_counter()
     elapsed_time = end_time - start_time
     window.console.log(f"Fit elapsed time: {elapsed_time:.4f} sec")
+    window.console.log("residual[idx_start]=",float(residual[idx_start]),"v_raw_v[idx_start]=",float(v_raw_v[idx_start]),"v_fit[idx_start]=",float(v_fit[idx_start]))
     return {
         "v_fit": v_fit,
         "residual": residual,
@@ -759,11 +857,10 @@ def _extract_metrics(v_filtered, t_us, idx_start, dt_us, mode, baseline):
     v_90  = v_100 * 0.9 + baseline2
     v_50  = v_100 * 0.5 + baseline2
     v_30  = v_100 * 0.3 + baseline2
-    #v_00  = 0
-    window.console.log("v_100=",float(v_100),"baseline2=",float(baseline2),"v_30=",float(v_30),"v_90=",float(v_90),"v_50=",float(v_50),"polarity=",int(polarity),"v_filtered[idx_start - 10]=",float(v_filtered[idx_start - 20]))
+    v_00  = baseline2
     
     # 時間位置検出は abs 使用
-    #idx_00 = np.interp(0, v_filtered[:pk_idx], np.arange(pk_idx))
+    idx_00 = np.interp(baseline, abs_v[:pk_idx], np.arange(pk_idx))
     idx_30 = np.interp(abs(v_30), abs_v[:pk_idx], np.arange(pk_idx))
     idx_90 = np.interp(abs(v_90), abs_v[:pk_idx], np.arange(pk_idx))
 
@@ -783,8 +880,9 @@ def _extract_metrics(v_filtered, t_us, idx_start, dt_us, mode, baseline):
     t1 = ((idx_90 - idx_30) * dt_us) / 0.6
     t0 = t_30 - 0.3 * t1
     t2 = t_50 - t0
-    #t00 = idx_00 * dt_us
+    t00 = idx_00 * dt_us
     #window.console.log("t00=",float(t00),"idx_00=",int(idx_00),"abs_v[0]=",float(abs_v[0]))
+    window.console.log("v_100=",float(v_100),"baseline2=",float(baseline2),"v_30=",float(v_30),"v_90=",float(v_90),"v_50=",float(v_50),"polarity=",int(polarity),"v_filtered[idx_start - 10]=",float(v_filtered[idx_start - 20]))
     
     return {
         "v_pk": v_pk,  
@@ -796,7 +894,7 @@ def _extract_metrics(v_filtered, t_us, idx_start, dt_us, mode, baseline):
         "t1": t1,
         "t2": t2,
         "t0": t0,
-        #"t00": t00,
+        "t00": t00,
         "t_30": t_30,
         "t_50": t_50,
         "t_90": t_90,
@@ -853,7 +951,7 @@ def build_main_traces(result, t_us):
             "x": safe_list(t_us),
             "y": safe_list(result["v_filtered"]/1000),
             "name": "Filtered",
-            "line": {"color": "#00b359", "width": 3}
+            "line": {"color": "#00b359", "width": 1}
         },
         {
             "x": [
@@ -889,13 +987,15 @@ def render_li_annotations(layout, traces, result):
             result["t_30"],
             result["t_90"],
             result["t_50"],
-            result["t0"] + result["t1"]
+            result["t0"] + result["t1"],
+            result["t_50"]
         ],
         "y": [
             0,
             result["v_30"]/1000,
             result["v_90"]/1000,
             result["v_50"]/1000,
+            0,
             0
         ],
         "mode": "markers",
@@ -971,12 +1071,16 @@ def render_si_annotations(layout, traces, result):
         "x": [
             result["t0"],
             result["t_peak"],
+            result["t_50"],
+            result["t0"] + result["t_peak"],
             result["t_50"]
         ],
         "y": [
             0,
             result["v_pk"]/1000,
-            result["v_50"]/1000
+            result["v_50"]/1000,
+            0,
+            0
         ],
         "mode": "markers",
         "marker": {
@@ -1041,6 +1145,183 @@ def render_si_annotations(layout, traces, result):
     ])
     return traces, layout
 
+
+
+
+#DC重畳　LI用　T1,T2 罫線引き　ここでは０kV地点を終点にするのではなく、DC成分まで線を引く
+def render_dc_li_annotations(layout, traces, result):
+
+    layout = dict(layout)
+    layout["shapes"] = list(layout.get("shapes", []))
+    traces = traces.copy()
+
+    traces.append({
+        "x": [
+            result["t0"],
+            result["t_30"],
+            result["t_90"],
+            result["t_50"],
+            result["t0"] + result["t1"],
+            result["t_50"]
+        ],
+        "y": [
+            result["baseline"]/1000,
+            result["v_30"]/1000,
+            result["v_90"]/1000,
+            result["v_50"]/1000,
+            result["baseline"]/1000,
+            result["baseline"]/1000
+        ],
+        "mode": "markers",
+        "marker": {"color": "red", "size": 8},
+        "name": "DC+LI Points"
+    })
+
+    layout["shapes"].extend([
+        {
+            "type": "line",
+            "x0": result["t0"],
+            "y0": result["baseline"]/1000,
+            "x1": result["t0"] + result["t1"],
+            "y1": result["v_pk"]/1000,
+            "line": {"color": "red", "dash": "dashdot", "width": 1}
+        },
+        {
+            "type": "line",
+            "x0": result["t0"] + result["t1"],
+            "y0": result["v_pk"]/1000,
+            "x1": result["t0"] + result["t1"],
+            "y1": result["baseline"]/1000,
+            "line": {"color": "red", "dash": "dashdot", "width": 1}
+        },
+        {
+            "type": "line",
+            "x0": result["t_50"],
+            "y0": result["v_50"]/1000,
+            "x1": result["t_50"],
+            "y1": 0,
+            "line": {"color": "gray", "dash": "dash", "width": 1}
+        }
+    ])
+
+    layout["xaxis"] = dict(layout.get("xaxis", {}))
+    #横軸の目盛り　トリガ点を基準に-10〜+100us秒
+    layout["xaxis"]["range"] = [
+        result["t0"] - 10,
+        result["t0"] + 100
+    ]
+
+    #window.console.log("shapes AFTER =", len(layout["shapes"]))
+    return traces, layout
+
+#SI用T1,T2 罫線引き
+def render_dc_si_annotations(layout, traces, result):
+
+    # -------------------------
+    # debug（必要なら）
+    # -------------------------
+    #window.console.log("MODE =", mode)
+    #window.console.log("SI branch =", mode == "SI")
+
+    # -------------------------
+    # 必ず「コピーは最初」
+    # -------------------------
+    traces = traces.copy()
+
+    layout = dict(layout)
+    layout["shapes"] = list(layout.get("shapes", []))
+
+    # -------------------------
+    # データ準備
+    # -------------------------
+    t_us = result["t_us"]
+    idx_start = result["idx_start"]
+    t_start = t_us[idx_start]
+    #t_start = t_us[0]
+    # -------------------------
+    # marker
+    # -------------------------
+    traces.append({
+        "x": [
+            result["t0"],
+            result["t_peak"],
+            result["t_50"],
+            result["t0"] + result["t_peak"],
+            result["t_50"]
+        ],
+        "y": [
+            result["baseline"]/1000,
+            result["v_pk"]/1000,
+            result["v_50"]/1000,
+            result["baseline"]/1000,
+            result["baseline"]/1000
+        ],
+        "mode": "markers",
+        "marker": {
+            "color": "blue",
+            "size": 8
+        },
+        "name": "DC+SI Points"
+    })
+
+    # -------------------------
+    # shapes
+    # -------------------------
+    layout["shapes"].extend([
+        {
+            "type": "line",
+            "x0": result["t0"],
+            "y0": result["baseline"]/1000,
+            "x1": result["t_peak"],
+            "y1": result["v_pk"]/1000,
+            "line": {
+                "color": "blue",
+                "dash": "dashdot",
+                "width": 1
+            }
+        },
+        {
+            "type": "line",
+            "x0": result["t_peak"],
+            "y0": result["v_pk"]/1000,
+            "x1": result["t_peak"],
+            "y1": result["baseline"]/1000,
+            "line": {
+                "color": "blue",
+                "dash": "dashdot",
+                "width": 1
+            }
+        },
+        {
+            "type": "line",
+            "x0": t_start,
+            "y0": result["v_50"]/1000,
+            "x1": result["t_50"],
+            "y1": result["v_50"]/1000,
+            "line": {
+                "color": "gray",
+                "dash": "dash",
+                "width": 1
+            }
+        },
+        {
+            "type": "line",
+            "x0": result["t_50"],
+            "y0": result["v_50"]/1000,
+            "x1": result["t_50"],
+            "y1": result["baseline"]/1000,
+            "line": {
+                "color": "gray",
+                "dash": "dash",
+                "width": 1
+            }
+        }
+    ])
+    return traces, layout
+
+
+
+    
 #結果からグラフを描画   
 def render_results(result):
     mode = mode_select.value
@@ -1081,9 +1362,17 @@ def render_results(result):
 
     if mode == "LI":
         main_traces, layout = render_li_annotations(layout, main_traces, result)
-
+    
     elif mode == "SI":
         main_traces, layout = render_si_annotations(layout, main_traces, result)
+    
+    elif mode == "DC+LI":
+        # DC+LI専用の描画関数を呼び出す
+        main_traces, layout = render_dc_li_annotations(layout, main_traces, result)
+    
+    elif mode == "DC+SI":
+        # DC+SI専用の描画関数を呼び出す
+        main_traces, layout = render_dc_si_annotations(layout, main_traces, result)
 
     window.Plotly.newPlot(
         "plot-main",
@@ -1095,6 +1384,7 @@ def render_results(result):
     render_fft(result)
     update_status(build_status_text(mode, result, result["popt"]))
     update_status2(build_status_text2(mode, result, result["popt"]))
+
     
 #再計測する
 def recalculate():
@@ -1112,15 +1402,13 @@ def recalculate():
         data["fs_mhz"],
         mode
     )
-
+    
     result["mode"] = mode
     render_results(result)
     
 #ステータス    
 def build_status_text(mode, result, popt):
-    is_si = (mode == "SI")
-
-    if is_si:
+    if mode == "SI":
         return (
             f"Completed (SI): Voltage={result['v_pk']/1000:.2f}kV  "
             f"Tp={result['t_peak']:.2f}us  "
@@ -1129,7 +1417,7 @@ def build_status_text(mode, result, popt):
             f"Sampling Rate: {result['fs_mhz']:.1f}MHz | "
             f"Fit: a={popt[3]:.3f}, b={popt[1]:.3f}, shift={popt[2]:.1f}"
         )
-    else:
+    elif mode == "LI":
         return (
             f"Completed (LI): Voltage={result['v_pk']/1000:.2f}kV  "
             f"T1={result['t1']:.3f}us  "
@@ -1138,19 +1426,47 @@ def build_status_text(mode, result, popt):
             f"Sampling Rate: {result['fs_mhz']:.1f}MHz | "
             f"Fit: a={popt[3]:.3f}, b={popt[1]:.3f}, shift={popt[2]:.1f}"
         )
+    elif mode == "DC+SI":
+        return (
+            f"Completed (DC+SI): Voltage={result['v_pk']/1000:.2f}kV  DC={result['baseline']/1000:.2f}kV  "
+            f"Tp={result['t_peak']:.2f}us  "
+            f"T2={result['t2']:.2f}us\n"
+            f"Loaded {len(result['v_raw'])} samples "
+            f"Sampling Rate: {result['fs_mhz']:.1f}MHz | "
+            f"Fit: a={popt[3]:.3f}, b={popt[1]:.3f}, shift={popt[2]:.1f}"
+        )
+    elif mode == "DC+LI":
+        return (
+            f"Completed (DC+LI): Voltage={result['v_pk']/1000:.2f}kV  DC={result['baseline']/1000:.2f}kV  "
+            f"T1={result['t1']:.3f}us  "
+            f"T2={result['t2']:.2f}us\n"
+            f"Loaded {len(result['v_raw'])} samples "
+            f"Sampling Rate: {result['fs_mhz']:.1f}MHz | "
+            f"Fit: a={popt[3]:.3f}, b={popt[1]:.3f}, shift={popt[2]:.1f}"
+        )
 
 def build_status_text2(mode, result, popt):
-    is_si = (mode == "SI")
-
-    if is_si:
+    if mode == "SI":
         return (
             f"Voltage={result['v_pk']/1000:.2f}kV  "
             f"Tp={result['t_peak']:.2f}us  "
             f"T2={result['t2']:.2f}us\n"
         )
-    else:
+    elif mode == "LI":
         return (
             f"Voltage={result['v_pk']/1000:.2f}kV  "
+            f"T1={result['t1']:.3f}us  "
+            f"T2={result['t2']:.2f}us\n"
+        )
+    elif mode == "DC+SI":
+        return (
+            f"Voltage={result['v_pk']/1000:.2f}kV  DC={result['baseline']/1000:.2f}kV  "
+            f"Tp={result['t_peak']:.2f}us  "
+            f"T2={result['t2']:.2f}us\n"
+        )
+    elif mode == "DC+LI":
+        return (
+            f"Voltage={result['v_pk']/1000:.2f}kV  DC={result['baseline']/1000:.2f}kV  "
             f"T1={result['t1']:.3f}us  "
             f"T2={result['t2']:.2f}us\n"
         )
@@ -1221,6 +1537,7 @@ async def handle_file(event):
 def on_change(event):
     global mode
     mode = event.target.value
+    update_status(f"MODE CHANGED: {str(mode)}")
     window.console.log("MODE CHANGED:", mode)
     if result is None:
         return  # ファイル未読み込みなら何もしない
