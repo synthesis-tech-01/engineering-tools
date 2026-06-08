@@ -13,7 +13,17 @@ This website provides high-precision technical calculation tools for electrical 
 * **Inductance Calculator:** SI unit-based (mm) solenoid and cable inductance calculations.
 * **Water Termination for power cable Analysis:** Calculations for
 * **Heating cycle for power cable :High-current Analysis:** Calculations for
-* **Impulse Waveform Fitting:** Curve fitting for impulse voltage using the Levenberg-Marquardt algorithm by Python Curve-fit,FFT and iFFT Support file style are CSV,TXT. Support Oscilloscope are Haehely Hias Serise,YOKOGAWA DL Series,IWATSU DS Series,Tektronix (please inquiry coustomize on your windows)
+* **Impulse Waveform Fitting:** Impulse Waveform Fitting: Curve fitting for impulse voltage using the Levenberg-Marquardt algorithm by Python Curve-fit,FFT and iFFT Support file style are CSV,TXT. Support Oscilloscope are Haehely Hias Serise,YOKOGAWA DL Series,IWATSU DS Series,Tektronix and PicoScope (please inquiry coustomize on your windows) 
+
+Validated with IEC TDG
+Fully compliant with IEC 60060-10; successfully validated using IEC TDG (Test Data Generator) to ensure the highest accuracy in impulse waveform parameter evaluation and curve fitting.
+
+Fitting Curve Fluctuation Threshold: 
+Below σ:
+Above σ:
+
+The system detects the presence or absence of fuctuation based on the data variability from before the trigger point to the peak point. The logic involves increasing the sigma value of the fitting curve if the vibration exceeds a certain value, and decreasing it if the vibration is small, resulting in a better fit.
+
 * *More tools are being added regularly.*
 * ## About the Developer / 開発者について
 I am a professional electrical engineer and software developer with extensive experience in high-voltage testing and power cable analysis. 
