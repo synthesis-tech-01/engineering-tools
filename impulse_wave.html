@@ -870,7 +870,8 @@ def _fit_waveform(v_raw_v, t_us, idx_start):
         "popt": popt,
         "baseline": baseline,
         "noise_ratio": noise_ratio,
-        "sigma_rising": sigma_rising
+        "sigma_rising": sigma_rising,
+        "elapsed_time": elapsed_time
     }
 
     
@@ -1488,7 +1489,7 @@ def build_status_text(mode, result, popt):
             f"T2={result['t2']:.2f}us\n"
             f"Loaded {len(result['v_raw'])} samples "
             f"Sampling Rate: {result['fs_mhz']:.1f}MHz | "
-            f"Fluctuation:{result['noise_ratio']:.3f}, Sigma(20-95%):{result['sigma_rising']:.3f}"
+            f"Fluctuation:{result['noise_ratio']:.3f} Sigma(20-95%):{result['sigma_rising']:.3f} Time:{result['elapsed_time']:.2f}sec"
         )
     elif mode == "LI":
         return (
@@ -1497,7 +1498,7 @@ def build_status_text(mode, result, popt):
             f"T2={result['t2']:.2f}us\n"
             f"Loaded {len(result['v_raw'])} samples "
             f"Sampling Rate: {result['fs_mhz']:.1f}MHz | "
-            f"Fluctuation:{result['noise_ratio']:.3f}, Sigma(20-95%):{result['sigma_rising']:.3f}"
+            f"Fluctuation:{result['noise_ratio']:.3f} Sigma(20-95%):{result['sigma_rising']:.3f} Time:{result['elapsed_time']:.2f}sec"
         )
     elif mode == "DC+SI":
         return (
@@ -1506,7 +1507,7 @@ def build_status_text(mode, result, popt):
             f"T2={result['t2']:.2f}us\n"
             f"Loaded {len(result['v_raw'])} samples "
             f"Sampling Rate: {result['fs_mhz']:.1f}MHz | "
-            f"Fluctuation:{result['noise_ratio']:.3f}, Sigma(20-95%):{result['sigma_rising']:.3f}"
+            f"Fluctuation:{result['noise_ratio']:.3f} Sigma(20-95%):{result['sigma_rising']:.3f} Time:{result['elapsed_time']:.2f}sec"
         )
     elif mode == "DC+LI":
         return (
@@ -1515,7 +1516,7 @@ def build_status_text(mode, result, popt):
             f"T2={result['t2']:.2f}us\n"
             f"Loaded {len(result['v_raw'])} samples "
             f"Sampling Rate: {result['fs_mhz']:.1f}MHz | "
-            f"Fluctuation:{result['noise_ratio']:.3f}, Sigma(20-95%):{result['sigma_rising']:.3f}"
+            f"Fluctuation:{result['noise_ratio']:.3f} Sigma(20-95%):{result['sigma_rising']:.3f} Time:{result['elapsed_time']:.2f}sec"
         )
 
 def build_status_text2(mode, result, popt):
