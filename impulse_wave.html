@@ -146,9 +146,36 @@
         </div>
 
         <!-- Ratio入力-->
-        <div style="display: flex; align-items: center; gap: 5px;">
-            <label for="ratioInput" style="white-space: nowrap;">Ratio:</label>
-            <input type="number" id="ratioInput" value="1" step="1" style="width: 120px;">
+        <div style="display: flex; align-items: center; gap: 15px;">
+            <div style="display: flex; align-items: center; gap: 5px;">
+                <label for="ratioInput" style="white-space: nowrap;">Ratio:</label>
+                <input type="number" id="ratioInput" value="1" step="1" style="width: 80px;">
+            </div>
+        
+            <div style="display: flex; align-items: center; gap: 5px;">
+                <label for="thresholdInput" style="white-space: nowrap;">Fitting Curve   Fluctuation Threshold:</label>
+                <input type="number" id="thresholdInput" value="0.31" step="0.01" style="width: 70px;">
+            </div>
+        
+            <div style="display: flex; align-items: center; gap: 5px;">
+                <label for="lowSigmaInput" style="white-space: nowrap;">Below σ:</label>
+                <input type="number" id="lowSigmaInput" value="0.0333" step="0.0001" style="width: 90px;">
+            </div>
+        
+            <div style="display: flex; align-items: center; gap: 5px;">
+                <label for="upperSigmaInput" style="white-space: nowrap;">Above σ:</label>
+                <input type="number" id="upperSigmaInput" value="1.0" step="0.1" style="width: 70px;">
+            </div>
+            <button id="apply_btn" style="
+                padding: 4px 12px;
+                background-color: #004bb0;
+                color: white;
+                border: none;
+                border-radius: 4px;
+                cursor: pointer;
+                font-weight: bold;
+                white-space: nowrap;
+            ">Apply</button>
         </div>
         <!--波形グラフ  -->
         <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
@@ -691,10 +718,11 @@ def _compute_time_axis(v_raw_v, dt_us, mode):
         # 3. 制限をかけたデータの中で差分を計算
         dv = np.diff(abs_v_to_peak)
     
-        # 4. 変化量最大のインデックスを取得し、-20コマする
-        # ※ ここでのインデックスは「abs_v_to_peak」の中の位置ですが、
-        # 　 先頭（0）からスライスしているので、そのまま全体（abs_v）のインデックスとして使えます。
-        idx_start = np.argmax(dv) - 20
+        # 4. 変化量最大のインデックスを取得する、キレイな波形はこれが立ち上がり点
+        # 振動ありの波形はもう少し戻った箇所がトリガ点 とりあえず4.5%バック　手持ちデータ実績
+        back_to_point = int(len(v_raw_v) * 0.045)
+        #振動の無いところまで戻る
+        idx_start = np.argmax(dv) - back_to_point 
     
         # 5. 【重要】インデックスがマイナスになってしまった場合の安全対策
         if idx_start < 0:
@@ -707,7 +735,12 @@ def _compute_time_axis(v_raw_v, dt_us, mode):
 
 #フィッティングデータ解析    
 def _fit_waveform(v_raw_v, t_us, idx_start):
-
+    # 1. 関数の先頭で、画面の入力箱から最新値をリアルタイムに代入する
+    threshold = float(document.getElementById("thresholdInput").value)
+    below_sigma = float(document.getElementById("lowSigmaInput").value)
+    above_sigma = float(document.getElementById("upperSigmaInput").value)
+    # ratio も必要ならここで取得
+    ratio = float(document.getElementById("ratioInput").value)
     # baseline correction
     start_time = time.perf_counter()
     
@@ -733,13 +766,25 @@ def _fit_waveform(v_raw_v, t_us, idx_start):
 
     v_raw_v_zeroed = v_raw_v - baseline
 
-    abs_v = v_raw_v_zeroed  #np.abs(v_raw_v_zeroed) #重畳時-/+なら正数 +/+も正数 -/-なら-なので有効 +/-もOK　つまり問題なし  
-
+    #abs_v = v_raw_v_zeroed  # #重畳時-/+なら正数 +/+も正数 -/-なら-なので有効 +/-もOK　つまり問題なし  
+    abs_v = np.abs(v_raw_v_zeroed)
+    #絶対値にし最大値　つまりこれがピーク点
+    v_max = np.max(abs_v)
+    
+    #ピーク点の時間軸
     t_max_idx = np.argmax(abs_v)
+    #ピーク点の極性判定
     polarity = 1.0 if v_raw_v_zeroed[t_max_idx] >= 0 else -1.0
+    
+    #トリガ点からピークまでのデータを入力
+    zone_data = abs_v[idx_start:t_max_idx]
+
+    #標準偏差をとって最大値で割る　ばらつきを調べて振動有無(強度)を知る
+    raw_std = np.std(zone_data)
+    noise_ratio = raw_std / v_max
 
     mask = t_us >= t0
-
+ 
     fit_t = t_us[mask]
     fit_y = abs_v[mask]
 
@@ -763,17 +808,26 @@ def _fit_waveform(v_raw_v, t_us, idx_start):
     # 重み設定
     sigma = np.ones_like(fit_y)
 
-    # 立上り30%-100%期間を強調（改善が必要ならここも見直し）
+    # 立上り20%-100%期間を強調（改善が必要ならここも見直し）    
     rising_mask = (
         (fit_y >= peak * 0.20) &
         (fit_t <= peak * 0.95)  # ここは式が怪しいので「ピーク時間」などに変更検討
     )
-    sigma[rising_mask] = 0.0333
+    #標準偏差による振動有無でフィッティング重みを変える　振動なしは強くフィット0.0333 振動ありは弱くフィット1.0
+    sigma_rising = 1.0
+    
+    if noise_ratio > threshold: #なんとなく実績ベース　0.31辺りは境界か
+        sigma[rising_mask] = above_sigma
+        sigma_rising = above_sigma
+    else:
+        sigma[rising_mask] = below_sigma
+        sigma_rising = below_sigma
 
     peak_t = fit_t[np.argmin(fit_y)]  # 最小値の位置らしいが目的確認要
     decay_mask = (fit_t > peak_t) & (fit_y > peak * 1.05)
     sigma[decay_mask] = 1.0
-
+    window.console.log("noise_ratio=", float(noise_ratio))
+    
     # ログ出力
     #window.console.log(f"_fit_waveform p0: {p0}")
     #window.console.log(f"_fit_waveform bounds: {bounds}")
@@ -814,7 +868,9 @@ def _fit_waveform(v_raw_v, t_us, idx_start):
         "v_fit": v_fit,
         "residual": residual,
         "popt": popt,
-        "baseline": baseline
+        "baseline": baseline,
+        "noise_ratio": noise_ratio,
+        "sigma_rising": sigma_rising
     }
 
     
@@ -860,7 +916,8 @@ def _extract_metrics(v_filtered, t_us, idx_start, dt_us, mode, baseline):
     v_00  = baseline2
     
     # 時間位置検出は abs 使用
-    idx_00 = np.interp(baseline, abs_v[:pk_idx], np.arange(pk_idx))
+    idx_00 = np.interp(baseline, abs_v[pk_idx::-1], np.arange(len(abs_v[pk_idx::-1])))
+    window.console.log("idx_00=",float(idx_00))
     idx_30 = np.interp(abs(v_30), abs_v[:pk_idx], np.arange(pk_idx))
     idx_90 = np.interp(abs(v_90), abs_v[:pk_idx], np.arange(pk_idx))
 
@@ -880,7 +937,7 @@ def _extract_metrics(v_filtered, t_us, idx_start, dt_us, mode, baseline):
     t1 = ((idx_90 - idx_30) * dt_us) / 0.6
     t0 = t_30 - 0.3 * t1
     t2 = t_50 - t0
-    t00 = idx_00 * dt_us
+    t00 = t_us[pk_idx] - t0
     #window.console.log("t00=",float(t00),"idx_00=",int(idx_00),"abs_v[0]=",float(abs_v[0]))
     window.console.log("v_100=",float(v_100),"baseline2=",float(baseline2),"v_30=",float(v_30),"v_90=",float(v_90),"v_50=",float(v_50),"polarity=",int(polarity),"v_filtered[idx_start - 10]=",float(v_filtered[idx_start - 20]))
     
@@ -1072,7 +1129,7 @@ def render_si_annotations(layout, traces, result):
             result["t0"],
             result["t_peak"],
             result["t_50"],
-            result["t0"] + result["t_peak"],
+            result["t_peak"],
             result["t_50"]
         ],
         "y": [
@@ -1143,6 +1200,13 @@ def render_si_annotations(layout, traces, result):
             }
         }
     ])
+
+    layout["xaxis"] = dict(layout.get("xaxis", {}))
+    #横軸の目盛り　トリガ点を基準に-10〜+100us秒
+    layout["xaxis"]["range"] = [
+        result["t0"] - 1000,
+        result["t0"] + 5000
+    ]
     return traces, layout
 
 
@@ -1246,7 +1310,7 @@ def render_dc_si_annotations(layout, traces, result):
             result["t0"],
             result["t_peak"],
             result["t_50"],
-            result["t0"] + result["t_peak"],
+            result["t_peak"],
             result["t_50"]
         ],
         "y": [
@@ -1317,6 +1381,14 @@ def render_dc_si_annotations(layout, traces, result):
             }
         }
     ])
+
+    layout["xaxis"] = dict(layout.get("xaxis", {}))
+    #横軸の目盛り　トリガ点を基準に-10〜+100us秒
+    layout["xaxis"]["range"] = [
+        result["t0"] - 1000,
+        result["t0"] + 5000
+    ]
+    
     return traces, layout
 
 
@@ -1408,14 +1480,15 @@ def recalculate():
     
 #ステータス    
 def build_status_text(mode, result, popt):
+    window.console.log(str(list(popt)))
     if mode == "SI":
         return (
             f"Completed (SI): Voltage={result['v_pk']/1000:.2f}kV  "
-            f"Tp={result['t_peak']:.2f}us  "
+            f"Tp={result['t00']:.2f}us  "
             f"T2={result['t2']:.2f}us\n"
             f"Loaded {len(result['v_raw'])} samples "
             f"Sampling Rate: {result['fs_mhz']:.1f}MHz | "
-            f"Fit: a={popt[3]:.3f}, b={popt[1]:.3f}, shift={popt[2]:.1f}"
+            f"Fluctuation:{result['noise_ratio']:.3f}, Sigma(20-95%):{result['sigma_rising']:.3f}"
         )
     elif mode == "LI":
         return (
@@ -1424,16 +1497,16 @@ def build_status_text(mode, result, popt):
             f"T2={result['t2']:.2f}us\n"
             f"Loaded {len(result['v_raw'])} samples "
             f"Sampling Rate: {result['fs_mhz']:.1f}MHz | "
-            f"Fit: a={popt[3]:.3f}, b={popt[1]:.3f}, shift={popt[2]:.1f}"
+            f"Fluctuation:{result['noise_ratio']:.3f}, Sigma(20-95%):{result['sigma_rising']:.3f}"
         )
     elif mode == "DC+SI":
         return (
             f"Completed (DC+SI): Voltage={result['v_pk']/1000:.2f}kV  DC={result['baseline']/1000:.2f}kV  "
-            f"Tp={result['t_peak']:.2f}us  "
+            f"Tp={result['t00']:.2f}us  "
             f"T2={result['t2']:.2f}us\n"
             f"Loaded {len(result['v_raw'])} samples "
             f"Sampling Rate: {result['fs_mhz']:.1f}MHz | "
-            f"Fit: a={popt[3]:.3f}, b={popt[1]:.3f}, shift={popt[2]:.1f}"
+            f"Fluctuation:{result['noise_ratio']:.3f}, Sigma(20-95%):{result['sigma_rising']:.3f}"
         )
     elif mode == "DC+LI":
         return (
@@ -1442,14 +1515,14 @@ def build_status_text(mode, result, popt):
             f"T2={result['t2']:.2f}us\n"
             f"Loaded {len(result['v_raw'])} samples "
             f"Sampling Rate: {result['fs_mhz']:.1f}MHz | "
-            f"Fit: a={popt[3]:.3f}, b={popt[1]:.3f}, shift={popt[2]:.1f}"
+            f"Fluctuation:{result['noise_ratio']:.3f}, Sigma(20-95%):{result['sigma_rising']:.3f}"
         )
 
 def build_status_text2(mode, result, popt):
     if mode == "SI":
         return (
             f"Voltage={result['v_pk']/1000:.2f}kV  "
-            f"Tp={result['t_peak']:.2f}us  "
+            f"Tp={result['t00']:.2f}us  "
             f"T2={result['t2']:.2f}us\n"
         )
     elif mode == "LI":
@@ -1461,7 +1534,7 @@ def build_status_text2(mode, result, popt):
     elif mode == "DC+SI":
         return (
             f"Voltage={result['v_pk']/1000:.2f}kV  DC={result['baseline']/1000:.2f}kV  "
-            f"Tp={result['t_peak']:.2f}us  "
+            f"Tp={result['t00']:.2f}us  "
             f"T2={result['t2']:.2f}us\n"
         )
     elif mode == "DC+LI":
@@ -1493,7 +1566,7 @@ async def handle_file(event):
         file_info_el.innerText = "File: No file selected"
         update_status("Ready")
         return
-
+    
     # --- ここから下は、ファイル 'f' が確実に存在する場合の処理 ---
     file_info_el.innerText = f"File: {f.name}"
     update_status("Analyzing...", animated=True)
@@ -1542,7 +1615,14 @@ def on_change(event):
     if result is None:
         return  # ファイル未読み込みなら何もしない
     recalculate()
-
+    
+@when("click", "#apply_btn")  # ボタンのIDを指定（HTML側と合わせてください）
+def on_apply_click(event):
+    if result is None:
+        return  # ファイル未読み込みなら何もしない
+        
+    window.console.log("Apply button clicked. Recalculating with new parameters...")
+    recalculate()
     
 #パイソン起動後にファイル選択ボタンやLIorSIオプションを出現させる    
 document.getElementById("ui-area").style.display = "flex"
