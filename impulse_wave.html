@@ -1752,6 +1752,54 @@ async function handleAutoSaveAndCapture() {
         if (toast.parentElement) toast.remove();
     }
 }
+    
+document.addEventListener('DOMContentLoaded', () => {
+    const targetElement = document.getElementById('waveform-capture-area');
+    const plotMain = document.getElementById('plot-main');
+    
+    const tooltip = document.createElement('div');
+    tooltip.innerText = 'ダブルクリックで画像保存できます';
+    tooltip.style.cssText = `
+        position: fixed;
+        background: rgba(0, 0, 0, 0.7);
+        color: white;
+        padding: 5px 10px;
+        border-radius: 4px;
+        font-size: 12px;
+        pointer-events: none;
+        z-index: 9999;
+        display: none;
+    `;
+    document.body.appendChild(tooltip);
+    
+    let timer = null;
+    let isVisible = false; // 表示状態を管理
+    
+    targetElement.addEventListener('mousemove', (e) => {
+        if (plotMain.children.length > 0) {
+            tooltip.style.left = (e.clientX + 15) + 'px';
+            tooltip.style.top = (e.clientY + 15) + 'px';
+            
+            // まだ表示されていなければ表示してタイマー開始
+            if (!isVisible) {
+                tooltip.style.display = 'block';
+                isVisible = true;
+                
+                timer = setTimeout(() => {
+                    tooltip.style.display = 'none';
+                    isVisible = false;
+                }, 1500);
+            }
+        }
+    });
+    
+    targetElement.addEventListener('mouseleave', () => {
+        clearTimeout(timer);
+        tooltip.style.display = 'none';
+        isVisible = false;
+    });
+});
+    
 // イベントリスナー側を以下のように修正して、eventオブジェクトを渡す
 document.getElementById('plot-main').addEventListener('dblclick', (event) => {
     event.stopPropagation(); // これを追加

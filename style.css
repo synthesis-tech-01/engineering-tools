@@ -235,3 +235,17 @@ input:focus {
     z-index: 9999; /* 最前面へ */
     pointer-events: none; /* クリックを邪魔しない */
 }
+
+/* ツールチップの基本スタイル */
+#tooltip {
+    position: absolute;
+    background: rgba(0, 0, 0, 0.8);
+    color: white;
+    padding: 6px 12px;
+    border-radius: 4px;
+    font-size: 12px;
+    display: none; /* 初期状態は非表示 */
+    z-index: 1000;
+    pointer-events: none; /* マウスイベントを貫通させる */
+    white-space: nowrap;
+}
