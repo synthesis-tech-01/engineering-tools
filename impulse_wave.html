@@ -16,6 +16,8 @@
     <link rel="stylesheet" href="style.css">
     <script type="module" src="https://pyscript.net/releases/2024.1.1/core.js"></script>
     <script src="https://cdn.plot.ly/plotly-2.31.1.min.js" charset="utf-8"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    
     <style>
         body { font-family: 'Segoe UI', sans-serif; background: #f0f2f5; padding: 20px; }
         .container { max-width: 1000px; margin: 0 auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
@@ -178,18 +180,25 @@
             ">Apply</button>
         </div>
         <!--波形グラフ  -->
+    <div id="waveform-capture-area" style="background: #ffffff; padding: 10px; box-sizing: border-box; padding-bottom: 0;">
         <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
-            <div class="controls">
-             <h3 style="margin: 0;">Waveform Analysis</h3>
-            </div>    
+            <h3 style="margin: 0;">Waveform Analysis</h3>
             <span id="status-display" style="font-weight: bold; color: green;"></span>
         </div>
-        <div id="plot-main"></div> 
-    　　<!--FFTグラフ  -->
-        <h3>FFT Analysis [Residual Data]</h3>
-        <div id="plot-fft"></div>
+        <div id="plot-main"></div>
+    </div>
+        
+    <div style="text-align: left !important; margin-left: -10px;">
+        <label style="display: inline-flex !important; align-items: center; font-weight: bold; color: #0056b3; cursor: pointer; white-space: nowrap !important; padding-left: 10px;">
+            <input type="checkbox" id="autoSaveCheck" style="margin-right: 8px;">
+            Auto Save
+        </label>
     </div>
 
+
+<h3 style="margin-top: 20px;">FFT Analysis [Residual Data]</h3>
+<div id="plot-fft"></div>
+                
     <!--印刷ボタン  -->
     <button class="btn btn-pdf btn-wide-action" onclick="window.print();">PDF Report Export</button>
     <!--問い合わせメール起動  -->
@@ -205,6 +214,7 @@
 
 <script type="py">
 #ライブラリ宣言  
+import js    
 import numpy as np
 from scipy.optimize import curve_fit
 from scipy.optimize import OptimizeWarning
@@ -1600,7 +1610,9 @@ async def handle_file(event):
         result = fit_result
         
         render_results(result)
-
+        #描画が完全に終わったら自動保存をキック
+        js.handleAutoSaveAfterAnalysis()
+    
     except Exception as e:
         #window.console.log(locals())
         update_status(f"Error: {str(e)}")
@@ -1639,6 +1651,53 @@ if hasattr(window, "stopInitTimer"):
 
 <!--ここからjavascript　ここではFFTグラフ　下側やサポート対応しないcsvファイルを手動にてパラメーターセットさせるための部品と動作  -->
 <script>
+// 解析が完了した（Analyzingが終わった）タイミングで呼び出す関数
+async function handleAutoSaveAfterAnalysis() {
+    const autoSaveCheck = document.getElementById('autoSaveCheck');
+
+    // Auto Saveにチェックが入っている場合のみ実行
+    if (autoSaveCheck && autoSaveCheck.checked) {
+        try {
+            // 専用に囲った波形エリアを取得
+            const targetElement = document.getElementById('waveform-capture-area');
+
+            if (!targetElement) {
+                console.error("対象のエリア（#waveform-capture-area）が見つかりません。");
+                return;
+            }
+
+            // 指定範囲（タイトル＋結果＋グラフ）をキャプチャ
+            const canvas = await html2canvas(targetElement, {
+                scale: 2,
+                backgroundColor: '#ffffff'
+            });
+
+            const imgData = canvas.toDataURL('image/png');
+            
+            // タイムスタンプ付きのファイル名生成 (例: impulse_20260609_1245.png)
+            const now = new Date();
+            const timeStr = now.getFullYear() + 
+                            String(now.getMonth() + 1).padStart(2, '0') + 
+                            String(now.getDate()).padStart(2, '0') + '_' + 
+                            String(now.getHours()).padStart(2, '0') + 
+                            String(now.getMinutes()).padStart(2, '0');
+            const fileName = `impulse_${timeStr}.png`;
+
+            // ダウンロードフォルダへ直接流し込む処理
+            const link = document.createElement('a');
+            link.href = imgData;
+            link.download = fileName;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            console.log(`ダウンロードフォルダへ保存しました: ${fileName}`);
+        } catch (error) {
+            console.error("自動保存中にエラーが発生しました:", error);
+        }
+    }
+}
+
 //未対応CSVファイルが来たらユーザーにデータ始まり行とサンプリングレートを
 window.askUserForCSVFormat = function(previewText) {
     return new Promise((resolve) => {
