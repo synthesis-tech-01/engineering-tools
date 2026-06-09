@@ -148,26 +148,27 @@
         </div>
 
         <!-- Ratio入力-->
-        <div style="display: flex; align-items: center; gap: 15px;">
-            <div style="display: flex; align-items: center; gap: 5px;">
+        <div style="display: flex; align-items: center; gap: 1px;">
+            <div style="display: flex; align-items: center; gap: 1px;">
                 <label for="ratioInput" style="white-space: nowrap;">Ratio:</label>
                 <input type="number" id="ratioInput" value="1" step="1" style="width: 80px;">
             </div>
-        
-            <div style="display: flex; align-items: center; gap: 5px;">
-                <label for="thresholdInput" style="white-space: nowrap;">Fitting Curve   Fluctuation Threshold:</label>
+        　　<!-- 立ち上がり期間の偏差値　この値が高いと振動大　手持ちデータから閾値を0.31とした-->
+            <div style="display: flex; align-items: center; gap: 1px;">
+                <label for="thresholdInput" style="white-space: nowrap;">Fitting Curve Fluctuation Threshold:</label>
                 <input type="number" id="thresholdInput" value="0.31" step="0.01" style="width: 70px;">
             </div>
-        
-            <div style="display: flex; align-items: center; gap: 5px;">
+        　　<!-- 閾値を下回ると振動小なのでしっかりフィットさせたい　この値は低いほどオリジナル波形に寄せる-->
+            <div style="display: flex; align-items: center; gap: 1px;">
                 <label for="lowSigmaInput" style="white-space: nowrap;">Below σ:</label>
                 <input type="number" id="lowSigmaInput" value="0.0333" step="0.0001" style="width: 90px;">
             </div>
-        
-            <div style="display: flex; align-items: center; gap: 5px;">
+        　　<!-- 閾値を上回ると振動大なのでしっかりフィットはあまりさせない　この値は大きいほどオリジナル波形に寄せない-->
+            <div style="display: flex; align-items: center; gap: 1px;">
                 <label for="upperSigmaInput" style="white-space: nowrap;">Above σ:</label>
                 <input type="number" id="upperSigmaInput" value="1.0" step="0.1" style="width: 70px;">
             </div>
+        　　<!-- 上記3パラメータを反映-->
             <button id="apply_btn" style="
                 padding: 4px 12px;
                 background-color: #004bb0;
@@ -179,25 +180,25 @@
                 white-space: nowrap;
             ">Apply</button>
         </div>
-        <!--波形グラフ  -->
-    <div id="waveform-capture-area" style="background: #ffffff; padding: 10px; box-sizing: border-box; padding-bottom: 0;">
-        <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
-            <h3 style="margin: 0;">Waveform Analysis</h3>
-            <span id="status-display" style="font-weight: bold; color: green;"></span>
-        </div>
-        <div id="plot-main"></div>
-    </div>
         
-    <div style="text-align: left !important; margin-left: -10px;">
-        <label style="display: inline-flex !important; align-items: center; font-weight: bold; color: #0056b3; cursor: pointer; white-space: nowrap !important; padding-left: 10px;">
-            <input type="checkbox" id="autoSaveCheck" style="margin-right: 8px;">
-            Auto Save
-        </label>
-    </div>
-
-
-<h3 style="margin-top: 20px;">FFT Analysis [Residual Data]</h3>
-<div id="plot-fft"></div>
+        <!--波形グラフ  -->
+        <div id="waveform-capture-area" style="background: #ffffff; padding: 0px; box-sizing: border-box; padding-bottom: 0;">
+            <div style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+                <h3 style="margin-top: 20px;">Waveform Analysis</h3>
+                <span id="status-display" style="font-weight: bold; color: green;"></span>
+            </div>
+            <div id="plot-main"></div>
+        </div>
+        <!--Auto Save チェックしたらAnalyzing後に波形画像を保存  -->
+        <div style="text-align: left !important; margin-left: 0px;">
+            <label style="display: inline-flex !important; align-items: center; font-weight: bold; color: #0056b3; cursor: pointer; white-space: nowrap !important; padding-left: 10px;">
+                <input type="checkbox" id="autoSaveCheck" style="margin-right: 8px;">
+                Auto Save
+        </div>
+    
+    
+        <h3 style="margin-top: 20px;">FFT Analysis [Residual Data]</h3>
+        <div id="plot-fft"></div>
                 
     <!--印刷ボタン  -->
     <button class="btn btn-pdf btn-wide-action" onclick="window.print();">PDF Report Export</button>
@@ -1679,8 +1680,10 @@ async function handleAutoSaveAfterAnalysis() {
             const timeStr = now.getFullYear() + 
                             String(now.getMonth() + 1).padStart(2, '0') + 
                             String(now.getDate()).padStart(2, '0') + '_' + 
-                            String(now.getHours()).padStart(2, '0') + 
-                            String(now.getMinutes()).padStart(2, '0');
+                            String(now.getHours()).padStart(2, '0') +
+                            String(now.getMinutes()).padStart(2, '0') +
+                            String(now.getSeconds()).padStart(2, '0');
+            //ファイル名は　impulse_20260609_122334
             const fileName = `impulse_${timeStr}.png`;
 
             // ダウンロードフォルダへ直接流し込む処理
@@ -1698,6 +1701,64 @@ async function handleAutoSaveAfterAnalysis() {
     }
 }
 
+    
+/**
+ * 解析後の自動保存とキャプチャを一括で行う関数
+ */
+async function handleAutoSaveAndCapture() {
+    // 1. 重複防止（念のため）
+    const existing = document.getElementById('save-toast');
+    if (existing) existing.remove();
+
+    // 2. 波形データの存在チェック
+    const plotMain = document.getElementById('plot-main');
+    if (!plotMain || !plotMain.data || plotMain.data.length === 0) {
+        alert("No waveform data available.");
+        return;
+    }
+
+    // 3. 「Saving...」を表示
+    const toast = document.createElement('div');
+    toast.id = 'save-toast';
+    toast.innerText = 'Saving...';
+    document.body.appendChild(toast);
+    toast.style.display = 'block';
+
+    // 描画待機（必須）
+    await new Promise(resolve => setTimeout(resolve, 50)); 
+
+    try {
+        const targetElement = document.getElementById('waveform-capture-area');
+        if (!targetElement) throw new Error("Capture area not found");
+
+        const canvas = await html2canvas(targetElement, { scale: 2, backgroundColor: '#ffffff' });
+        
+        // 完了表示へ切り替え
+        toast.innerText = 'Saved!';
+
+        const link = document.createElement('a');
+        link.href = canvas.toDataURL('image/png');
+        link.download = `impulse_${new Date().getTime()}.png`;
+        link.click();
+
+        // 【ここ重要】完了表示を1秒見せてから削除する
+        await new Promise(resolve => setTimeout(resolve, 1000));
+
+    } catch (error) {
+        console.error(error);
+        toast.innerText = 'Error!';
+        await new Promise(resolve => setTimeout(resolve, 1000));
+    } finally {
+        if (toast.parentElement) toast.remove();
+    }
+}
+// イベントリスナー側を以下のように修正して、eventオブジェクトを渡す
+document.getElementById('plot-main').addEventListener('dblclick', (event) => {
+    event.stopPropagation(); // これを追加
+    handleAutoSaveAndCapture();
+});
+    
+    
 //未対応CSVファイルが来たらユーザーにデータ始まり行とサンプリングレートを
 window.askUserForCSVFormat = function(previewText) {
     return new Promise((resolve) => {
