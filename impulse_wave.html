@@ -892,7 +892,8 @@ def _apply_fft_filter(v_raw_v, v_fit, dt_sec):
     n = len(v_raw_v)
 
     residual = v_raw_v - v_fit
-    yf = fft(residual - np.mean(residual))
+    #yf = fft(residual - np.mean(residual))
+    yf = fft(residual)
     xf = fftfreq(n, dt_sec)
 
     k = 1.0 / (1.0 + 2.2 * (xf/1e6)**2)
@@ -1673,7 +1674,7 @@ async function handleAutoSaveAfterAnalysis() {
                 backgroundColor: '#ffffff'
             });
 
-            const imgData = canvas.toDataURL('image/png');
+            const imgData = canvas.toDataURL('image/jpeg',0.8);
             
             // タイムスタンプ付きのファイル名生成 (例: impulse_20260609_1245.png)
             const now = new Date();
@@ -1684,7 +1685,7 @@ async function handleAutoSaveAfterAnalysis() {
                             String(now.getMinutes()).padStart(2, '0') +
                             String(now.getSeconds()).padStart(2, '0');
             //ファイル名は　impulse_20260609_122334
-            const fileName = `impulse_${timeStr}.png`;
+            const fileName = `impulse_${timeStr}.jpg`;
 
             // ダウンロードフォルダへ直接流し込む処理
             const link = document.createElement('a');
@@ -1737,8 +1738,18 @@ async function handleAutoSaveAndCapture() {
         toast.innerText = 'Saved!';
 
         const link = document.createElement('a');
-        link.href = canvas.toDataURL('image/png');
-        link.download = `impulse_${new Date().getTime()}.png`;
+        link.href = canvas.toDataURL('image/jpeg',0.8);
+        
+        // 【修正後】
+        const now = new Date();
+        const timeStr = now.getFullYear() + 
+                        String(now.getMonth() + 1).padStart(2, '0') + 
+                        String(now.getDate()).padStart(2, '0') + '_' + 
+                        String(now.getHours()).padStart(2, '0') +
+                        String(now.getMinutes()).padStart(2, '0') +
+                        String(now.getSeconds()).padStart(2, '0');
+        
+        link.download = `impulse_${timeStr}.jpg`;
         link.click();
 
         // 【ここ重要】完了表示を1秒見せてから削除する
@@ -1753,10 +1764,11 @@ async function handleAutoSaveAndCapture() {
     }
 }
     
-document.addEventListener('DOMContentLoaded', () => {
+/*document.addEventListener('DOMContentLoaded', () => {
     const targetElement = document.getElementById('waveform-capture-area');
     const plotMain = document.getElementById('plot-main');
-    
+
+    // ツールチップの作成
     const tooltip = document.createElement('div');
     tooltip.innerText = 'Double-click to save the image';
     tooltip.style.cssText = `
@@ -1771,41 +1783,40 @@ document.addEventListener('DOMContentLoaded', () => {
         display: none;
     `;
     document.body.appendChild(tooltip);
-    
+
     let timer = null;
-    let isVisible = false; // 表示状態を管理
-    
+
+    // マウスが動くたびに位置を更新
     targetElement.addEventListener('mousemove', (e) => {
-        if (plotMain.children.length > 0) {
+        // グラフデータが存在する場合のみ実行
+        if (plotMain && plotMain.children.length > 0) {
             tooltip.style.left = (e.clientX + 15) + 'px';
             tooltip.style.top = (e.clientY + 15) + 'px';
-            
+
             // まだ表示されていなければ表示してタイマー開始
-            if (!isVisible) {
+            if (tooltip.style.display === 'none') {
                 tooltip.style.display = 'block';
-                isVisible = true;
-                
+
+                clearTimeout(timer);
                 timer = setTimeout(() => {
                     tooltip.style.display = 'none';
-                    isVisible = false;
-                }, 750);
+                }, 500); // 1秒で消える設定
             }
         }
     });
-    
+
+    // エリアから外れたら隠す
     targetElement.addEventListener('mouseleave', () => {
         clearTimeout(timer);
         tooltip.style.display = 'none';
-        isVisible = false;
     });
-});
+});*/
     
 // イベントリスナー側を以下のように修正して、eventオブジェクトを渡す
 document.getElementById('plot-main').addEventListener('dblclick', (event) => {
     event.stopPropagation(); // これを追加
     handleAutoSaveAndCapture();
 });
-    
     
 //未対応CSVファイルが来たらユーザーにデータ始まり行とサンプリングレートを
 window.askUserForCSVFormat = function(previewText) {
