@@ -153,10 +153,10 @@
                 <label for="ratioInput" style="white-space: nowrap;">Ratio:</label>
                 <input type="number" id="ratioInput" value="1" step="1" style="width: 80px;">
             </div>
-        　　<!-- 立ち上がり期間の偏差値　この値が高いと振動大　手持ちデータから閾値を0.31とした-->
+        　　<!-- 立ち上がり期間の偏差値　この値が高いと振動大　手持ちデータから閾値を0.35とした-->
             <div style="display: flex; align-items: center; gap: 1px;">
                 <label for="thresholdInput" style="white-space: nowrap;">Fitting Curve Fluctuation Threshold:</label>
-                <input type="number" id="thresholdInput" value="0.31" step="0.01" style="width: 70px;">
+                <input type="number" id="thresholdInput" value="0.35" step="0.01" style="width: 70px;">
             </div>
         　　<!-- 閾値を下回ると振動小なのでしっかりフィットさせたい　この値は低いほどオリジナル波形に寄せる-->
             <div style="display: flex; align-items: center; gap: 1px;">
@@ -194,6 +194,7 @@
             <label style="display: inline-flex !important; align-items: center; font-weight: bold; color: #0056b3; cursor: pointer; white-space: nowrap !important; padding-left: 10px;">
                 <input type="checkbox" id="autoSaveCheck" style="margin-right: 8px;">
                 Auto Save
+                <span style="color: black; font-weight: 100">　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　Double-click to save the image</span>
         </div>
     
     
@@ -728,20 +729,22 @@ def _compute_time_axis(v_raw_v, dt_us, mode):
     
         # 3. 制限をかけたデータの中で差分を計算
         dv = np.diff(abs_v_to_peak)
+        max_index = np.argmax(dv)
     
         # 4. 変化量最大のインデックスを取得する、キレイな波形はこれが立ち上がり点
         # 振動ありの波形はもう少し戻った箇所がトリガ点 とりあえず4.5%バック　手持ちデータ実績
-        back_to_point = int(len(v_raw_v) * 0.045)
+        back_to_point = int(len(v_raw_v) * 0.025)
         #振動の無いところまで戻る
-        idx_start = np.argmax(dv) - back_to_point 
+        idx_start = max_index - back_to_point 
     
         # 5. 【重要】インデックスがマイナスになってしまった場合の安全対策
         if idx_start < 0:
-            idx_start = 0
+            idx_start = max_index
     
     ##トリガ点をtus(0)にしてサンプリングレートを掛けて秒換算
     t_us = (np.arange(len(v_raw_v)) - idx_start) * dt_us
     ##時間配列とトリガ点インデックスを戻り値に
+    window.console.log("max_index=",int(max_index),"back_to_point =",int(back_to_point),"idx_start=",int(idx_start))
     return t_us, idx_start
 
 #フィッティングデータ解析    
@@ -774,7 +777,9 @@ def _fit_waveform(v_raw_v, t_us, idx_start):
         baseline = np.mean(v_raw_v[:idx_start])
     else:
         baseline = 0.0
-
+    
+    window.console.log("baseline=",float(baseline))
+    
     v_raw_v_zeroed = v_raw_v - baseline
 
     #abs_v = v_raw_v_zeroed  # #重畳時-/+なら正数 +/+も正数 -/-なら-なので有効 +/-もOK　つまり問題なし  
