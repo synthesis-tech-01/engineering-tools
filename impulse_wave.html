@@ -80,9 +80,8 @@
 </head>
 <body>
 
-    <!--CSV未対応ファイルを手動表示させる 初期は見えない -->
+    <!--CSV未対応ファイルが選択された際に手動でパラメーターを入力させる表示 初期は見えない -->
     <div id="csv-modal">
-    
       <div id="fixed-header">
         <h3>
           Automatic detection not possible. Click the starting row for the data.<br>
@@ -115,7 +114,7 @@
       </div>
     </div>
 
-    
+<!-- ここからが初期画面-->
 <div class="container">
     <a href="index.html" class="btn btn-back">← Back to TOP</a>
     <!--印刷エリアはここから  -->
@@ -190,12 +189,19 @@
             <div id="plot-main"></div>
         </div>
         <!--Auto Save チェックしたらAnalyzing後に波形画像を保存  -->
-        <div style="text-align: left !important; margin-left: 0px;">
-            <label style="display: inline-flex !important; align-items: center; font-weight: bold; color: #0056b3; cursor: pointer; white-space: nowrap !important; padding-left: 10px;">
-                <input type="checkbox" id="autoSaveCheck" style="margin-right: 8px;">
-                Auto Save
-                <span style="color: black; font-weight: 100">　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　Double-click to save the image</span>
+        <div style="text-align: left !important; margin-left: 0px; width: 100%;">
+            <label style="display: flex !important; justify-content: space-between; align-items: center; font-weight: bold; color: #0056b3; cursor: pointer; white-space: nowrap !important; padding-left: 10px; padding-right: 10px; width: 100%; box-sizing: border-box;">
+                <!-- 左側：チェックボックスとテキスト -->
+                <span style="display: inline-flex; align-items: center;">
+                    <input type="checkbox" id="autoSaveCheck" style="margin-right: 8px;">
+                    Auto Save
+                </span>
+                
+                <!-- 右側：説明テキスト -->
+                <span style="color: black; font-weight: 100;">Double-click to save the image</span>
+            </label>
         </div>
+
     
     
         <h3 style="margin-top: 20px;">FFT Analysis [Residual Data]</h3>
